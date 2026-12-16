@@ -267,7 +267,8 @@ def test_direct_block_releases_request_transactions_during_work(
     mocker.patch(
         "backend.api.features.blocks.routes.live_resource_permission_barrier", barrier
     )
-    block = Mock(disabled=False)
+    # A block with no credential fields: the run needs none.
+    block = Mock(disabled=False, input_schema=BlockSchemaInput)
     block.execute.return_value = None
     mocker.patch("backend.api.features.blocks.routes.get_block", return_value=block)
     mocker.patch(

@@ -323,9 +323,12 @@ async def test_a_real_duplicate_id_in_a_batch_is_not_retried(database: None):
 
 
 @pytest.mark.asyncio(loop_scope="session")
-async def test_a_batch_reports_its_duplicate_id_whichever_statement_fails_first(
+async def test_a_batch_reports_its_duplicate_id_after_the_session_update(
     database: None, monkeypatch: pytest.MonkeyPatch
 ):
+    """The batch updates the session's row, then inserts its rows, in turn:
+    nothing is in flight when the insert fails, so the duplicate id is the
+    error it reports."""
     user_id = f"duplicate-id-{uuid4()}"
     await _create_user(user_id)
     try:
@@ -333,37 +336,21 @@ async def test_a_batch_reports_its_duplicate_id_whichever_statement_fails_first(
         message_id = str(uuid4())
         await _insert(session_id, message_id, sequence=0)
 
-        # Any session update is held until the insert has failed and aborted the
-        # transaction; the insert's error is then held until that update fails too.
-        insert_failed = asyncio.Event()
-        update_done = asyncio.Event()
-        update_sent = False
+        statements: list[str] = []
         create_many = ChatMessageActions.create_many
         update = ChatSessionActions.update
 
-        async def create_many_reporting_last(self, *args, **kwargs):
-            try:
-                return await create_many(self, *args, **kwargs)
-            except UniqueViolationError:
-                insert_failed.set()
-                if update_sent:
-                    await update_done.wait()
-                raise
+        async def recording_create_many(self, *args, **kwargs):
+            statements.append("insert")
+            return await create_many(self, *args, **kwargs)
 
-        async def update_after_the_insert_fails(self, *args, **kwargs):
-            nonlocal update_sent
-            update_sent = True
-            await insert_failed.wait()
-            try:
-                return await update(self, *args, **kwargs)
-            finally:
-                update_done.set()
+        async def recording_update(self, *args, **kwargs):
+            statements.append("update")
+            return await update(self, *args, **kwargs)
 
-        monkeypatch.setattr(
-            ChatMessageActions, "create_many", create_many_reporting_last
-        )
-        monkeypatch.setattr(ChatSessionActions, "update", update_after_the_insert_fails)
-        with pytest.raises(UniqueViolationError):
+        monkeypatch.setattr(ChatMessageActions, "create_many", recording_create_many)
+        monkeypatch.setattr(ChatSessionActions, "update", recording_update)
+        with pytest.raises(UniqueViolationError) as raised:
             await asyncio.wait_for(
                 copilot_db.add_chat_messages_batch(
                     session_id=session_id,
@@ -372,6 +359,8 @@ async def test_a_batch_reports_its_duplicate_id_whichever_statement_fails_first(
                 ),
                 timeout=30,
             )
+        assert is_duplicate_chat_message_id_error(raised.value)
+        assert statements == ["update", "insert"]
     finally:
         await _cleanup(user_id)
 

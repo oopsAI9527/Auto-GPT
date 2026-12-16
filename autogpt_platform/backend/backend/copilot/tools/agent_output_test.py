@@ -48,7 +48,9 @@ async def test_an_unknown_workflow_id_is_an_error_but_an_unmatched_name_is_not()
 
 
 async def test_a_run_whose_workflow_left_the_library_is_an_error():
-    run = MagicMock(graph_id="graph-7", expert_id=None, organization_id=None)
+    run = MagicMock(
+        graph_id="graph-7", expert_id=None, organization_id=None, team_id=None
+    )
     executions = MagicMock(get_graph_execution=AsyncMock(return_value=run))
     lib = MagicMock(get_library_agent_by_graph_id=AsyncMock(return_value=None))
 
@@ -91,10 +93,14 @@ async def test_a_call_naming_nothing_answers_with_its_code(arguments, error):
 
 
 def _agent() -> MagicMock:
+    """A library entry in the chat's own org and team, which `make_session`
+    leaves unset: the tool reads only an exact match of both."""
     agent = MagicMock()
     agent.id = "lib-1"
     agent.name = "Test Agent"
     agent.graph_id = "graph-1"
+    agent.organization_id = None
+    agent.team_id = None
     return agent
 
 
@@ -287,9 +293,11 @@ async def test_a_run_read_by_its_id_is_timed_by_its_workflows_past_runs(
     running = _execution(with_nodes=False, outputs={}, node_executions=[])
     running.status = ExecutionStatus.RUNNING
     running.graph_id = "graph-1"
+    running.graph_version = 1
     running.started_at = datetime.now(timezone.utc)
     running.expert_id = None
     running.organization_id = "org-1"
+    running.team_id = None
     executions = MagicMock(
         get_graph_execution=AsyncMock(return_value=running),
         get_graph_executions=AsyncMock(
@@ -307,6 +315,7 @@ async def test_a_run_read_by_its_id_is_timed_by_its_workflows_past_runs(
         session_id="sess-1",
         external_caller=True,
         organization_id="org-1",
+        team_id=None,
         expert_id=None,
     )
 

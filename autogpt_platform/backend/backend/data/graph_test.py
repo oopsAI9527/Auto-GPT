@@ -16,6 +16,8 @@ from prisma.models import (
     AgentGraph,
     AgentNode,
     LibraryAgent,
+    Organization,
+    OrgMember,
     StoreListing,
     StoreListingVersion,
     User,
@@ -444,8 +446,26 @@ async def test_get_owned_graph_organizations(server: SpinTestServer):
     its owner: the active one, else the newest. Another user's is left out."""
     other_user = await create_test_user(alt_user=True)
     active_id, inactive_id, their_graph_id = str(uuid4()), str(uuid4()), str(uuid4())
+    suffix = active_id[:8]
+    # Each version's organization, with its owner in it: a graph is tagged
+    # only with an organization its owner belongs to.
+    orgs = {
+        name: (f"{name}-{suffix}", owner)
+        for name, owner in (
+            ("org-active", DEFAULT_USER_ID),
+            ("org-newer", DEFAULT_USER_ID),
+            ("org-old", DEFAULT_USER_ID),
+            ("org-newest", DEFAULT_USER_ID),
+            ("org-theirs", other_user.id),
+        )
+    }
     try:
-        for graph, version, user_id, organization_id, is_active in (
+        for org_id, owner in orgs.values():
+            await Organization.prisma().create(
+                data={"id": org_id, "name": org_id, "slug": org_id}
+            )
+            await OrgMember.prisma().create(data={"orgId": org_id, "userId": owner})
+        for graph, version, user_id, organization, is_active in (
             (active_id, 1, DEFAULT_USER_ID, "org-active", True),
             (active_id, 2, DEFAULT_USER_ID, "org-newer", False),
             (inactive_id, 1, DEFAULT_USER_ID, "org-old", False),
@@ -457,7 +477,7 @@ async def test_get_owned_graph_organizations(server: SpinTestServer):
                     "id": graph,
                     "version": version,
                     "userId": user_id,
-                    "organizationId": organization_id,
+                    "organizationId": orgs[organization][0],
                     "isActive": is_active,
                 }
             )
@@ -466,7 +486,10 @@ async def test_get_owned_graph_organizations(server: SpinTestServer):
             DEFAULT_USER_ID, [active_id, inactive_id, their_graph_id, "no-such-graph"]
         )
 
-        assert organizations == {active_id: "org-active", inactive_id: "org-newest"}
+        assert organizations == {
+            active_id: orgs["org-active"][0],
+            inactive_id: orgs["org-newest"][0],
+        }
         for graph_id, organization_id in organizations.items():
             graph = await get_graph(graph_id, None, user_id=DEFAULT_USER_ID)
             assert graph is not None and graph.organization_id == organization_id
@@ -475,6 +498,9 @@ async def test_get_owned_graph_organizations(server: SpinTestServer):
         # DEFAULT_USER_ID is one a later test reads as its own.
         await AgentGraph.prisma().delete_many(
             where={"id": {"in": [active_id, inactive_id, their_graph_id]}}
+        )
+        await Organization.prisma().delete_many(
+            where={"id": {"in": [org_id for org_id, _ in orgs.values()]}}
         )
 
 

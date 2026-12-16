@@ -1255,7 +1255,9 @@ async def test_stop_graph_execution_rejects_before_any_cancel_side_effect(mocker
     mock_execution_db = mocker.patch("backend.executor.utils.execution_db")
     mock_execution_db.get_graph_execution_meta = mocker.AsyncMock(return_value=None)
     mock_get_queue = mocker.patch("backend.executor.utils.get_async_execution_queue")
-    mock_get_children = mocker.patch("backend.executor.utils._get_child_executions")
+    mock_get_children = mocker.patch(
+        "backend.executor.utils._get_unfinished_child_execution_ids"
+    )
 
     with pytest.raises(NotFoundError, match="Graph execution #foreign-exec not found"):
         await stop_graph_execution(
@@ -1435,9 +1437,19 @@ async def test_stop_graph_execution_cascades_to_child_with_reviews(
 def child_stops(mocker: MockerFixture):
     """A parent run with 12 unfinished children (no grandchildren), whose
     cancels are recorded with how many are in flight at once."""
+    from backend.data.execution import ExecutionStatus
     from backend.executor import utils
 
     mocker.patch("backend.executor.utils.prisma").is_connected.return_value = True
+    # Every run here is the caller's, which a stop reads before it sends
+    # anything.
+    mocker.patch.object(
+        utils.execution_db,
+        "get_graph_execution_meta",
+        new=mocker.AsyncMock(
+            return_value=mocker.MagicMock(status=ExecutionStatus.RUNNING)
+        ),
+    )
     children = [f"child-{n}" for n in range(3 * utils.CHILD_STOP_CONCURRENCY)]
     mocker.patch(
         "backend.executor.utils._get_unfinished_child_execution_ids",

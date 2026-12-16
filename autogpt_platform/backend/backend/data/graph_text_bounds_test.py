@@ -143,7 +143,7 @@ async def test_a_save_refuses_more_sub_graphs_than_the_bound():
 @pytest.mark.asyncio
 async def test_a_save_accepts_sub_graphs_at_the_bound(mocker):
     graph = _graph(sub_graphs=[_graph() for _ in range(MAX_SUB_GRAPHS_PER_SAVE)])
-    mocker.patch.object(graph_db, "graph_owner_id", side_effect=_ReachedTheFirstQuery)
+    _stop_at_the_first_query(mocker)
 
     with pytest.raises(_ReachedTheFirstQuery):
         await _create_graph(None, graph, "user-1")

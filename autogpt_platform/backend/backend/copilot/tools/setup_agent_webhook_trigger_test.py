@@ -700,6 +700,8 @@ async def test_an_mcp_client_gets_the_webhook_url_in_the_text(tool):
     session.external_caller = True
     session.organization_id, session.team_id = "org-1", "team-1"
     graph = _make_graph(manual=True, regular_credentials={})
+    # The workflow is reached only in exactly the call's organization and team.
+    graph.organization_id, graph.team_id = "org-1", "team-1"
     preset = _make_preset(provider="generic_webhook", webhook_id="wh-1")
     ctxs, _ = _patches(graph, preset=preset)
     with ctxs[0], ctxs[1], ctxs[2], ctxs[3], ctxs[4]:

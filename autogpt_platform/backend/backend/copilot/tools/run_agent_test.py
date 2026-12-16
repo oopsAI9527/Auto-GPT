@@ -9,7 +9,9 @@ from prisma.models import AgentPreset
 from pydantic import SecretStr
 
 from backend.api.features.library import db as library_db_module
+from backend.api.features.orgs.db import get_user_default_team
 from backend.copilot.context import set_turn_unattended
+from backend.copilot.model import ChatSession
 from backend.data.execution import (
     ExecutionStatus,
     GraphExecutionMeta,
@@ -1291,7 +1293,11 @@ async def test_schedule_rejects_invalid_explicit_timezone(setup_test_data):
 
 
 async def _schedule_with_timezone(
-    setup_test_data, *, stored_timezone: str, **run_agent_kwargs
+    setup_test_data,
+    *,
+    stored_timezone: str,
+    session: ChatSession | None = None,
+    **run_agent_kwargs,
 ):
     """Schedule an agent and hand back (response, scheduler mock, library-agent spy)."""
     user = setup_test_data["user"]
@@ -1336,7 +1342,7 @@ async def _schedule_with_timezone(
             schedule_name="My Schedule",
             cron="0 10 * * *",
             dry_run=False,
-            session=make_session(user_id=user.id),
+            session=session or make_session(user_id=user.id),
             **run_agent_kwargs,
         )
     return response, fake_scheduler, library_agent_spy
@@ -1357,8 +1363,17 @@ async def test_a_schedule_answers_with_its_schedule_and_still_saves_a_preset(
     """A scheduling call answered as a run, so a client polled the schedule's
     id as one; it now answers with the schedule. Saving a preset, which only
     a started run or schedule does, still happens."""
+    # In the user's personal team, where the workflow and its library entry
+    # are: a preset is saved only for a workflow reached in the chat's scope.
+    user = setup_test_data["user"]
+    organization_id, team_id = await get_user_default_team(user.id)
     response, fake_scheduler, _ = await _schedule_with_timezone(
-        setup_test_data, stored_timezone="UTC", save_as_preset=True
+        setup_test_data,
+        stored_timezone="UTC",
+        session=make_session(
+            user_id=user.id, organization_id=organization_id, team_id=team_id
+        ),
+        save_as_preset=True,
     )
 
     assert isinstance(response.output, str)

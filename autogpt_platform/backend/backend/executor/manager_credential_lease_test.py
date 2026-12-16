@@ -258,7 +258,10 @@ async def test_a_run_queued_to_use_its_owners_credentials_reads_only_its_runner(
     manager = MagicMock()
     manager.acquire_lease = AsyncMock(side_effect=ValueError("not theirs"))
     block = _block_with_credentials({"credentials": CodexCredentialsInput}, {})
-    block.input_schema.model_fields = {"credentials": SimpleNamespace(default=None)}
+    # Required, without a default: the node can't run without the connection.
+    block.input_schema.model_fields = {
+        "credentials": SimpleNamespace(default=None, is_required=lambda: True)
+    }
     owners = _credential_metadata("owner-cred")
     queued = ExecutionContext.model_validate(
         {
@@ -368,6 +371,9 @@ async def test_a_field_with_a_default_runs_without_only_when_nothing_shared_matc
     manager.acquire_lease = AsyncMock(side_effect=ValueError("not theirs"))
     captured: dict[str, object] = {}
     block = _block_with_credentials({"credentials": CodexCredentialsInput}, captured)
+    block.input_schema.model_fields = {
+        "credentials": SimpleNamespace(default={}, is_required=lambda: False)
+    }
     source = AsyncMock(
         return_value=None,
         side_effect=(

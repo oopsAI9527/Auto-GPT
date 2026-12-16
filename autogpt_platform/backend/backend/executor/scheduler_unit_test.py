@@ -3486,9 +3486,10 @@ async def test_a_job_whose_routine_was_deleted_does_not_fire_and_removes_itself(
 
 
 @pytest.mark.asyncio
-async def test_a_routine_that_cannot_be_looked_up_still_fires():
-    """Only a lookup that answers "no such routine" stops the job; one that
-    fails falls back to a muted turn, as before."""
+async def test_a_routine_that_cannot_be_looked_up_skips_its_turn_but_keeps_its_job():
+    """Only a lookup that answers "no such routine" stops the job. One that
+    fails skips this turn rather than run it without the routine's saved
+    organization and team, and keeps the job for the next."""
     args = _args(routine_id="routine-1")
     schedule_turn = AsyncMock()
     unschedule = AsyncMock()
@@ -3509,7 +3510,7 @@ async def test_a_routine_that_cannot_be_looked_up_still_fires():
     ):
         await _execute_copilot_turn(**args.model_dump())
 
-    schedule_turn.assert_awaited_once()
+    schedule_turn.assert_not_awaited()
     unschedule.assert_not_awaited()
 
 

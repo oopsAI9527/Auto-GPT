@@ -261,8 +261,13 @@ async def test_list_schedules_by_a_graph_id_not_in_the_library_is_an_error(
 
     if listed:
         assert isinstance(result, ScheduleListResponse)
+        # In the chat's organization and team, which `session` leaves unset.
         mock_client.get_execution_schedules.assert_awaited_once_with(
-            graph_id="graph-9", user_id=_USER, include_paused=True
+            graph_id="graph-9",
+            user_id=_USER,
+            organization_id=None,
+            team_ids=[],
+            include_paused=True,
         )
     else:
         assert isinstance(result, ErrorResponse)
@@ -580,8 +585,10 @@ async def test_an_mcp_call_pauses_or_resumes_only_its_organizations_schedules(
         team_id="team-1",
     )
     mcp_session.external_caller = True
+    # In the call's team: a schedule is reached only in exactly the chat's
+    # organization and team.
     job = _make_graph_info(schedule_id="org-job").model_copy(
-        update={"organization_id": organization_id}
+        update={"organization_id": organization_id, "team_id": "team-1"}
     )
     mock_client = AsyncMock()
     mock_client.get_execution_schedules = AsyncMock(return_value=[job])
