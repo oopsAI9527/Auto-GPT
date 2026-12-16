@@ -72,9 +72,9 @@ async def test_refs_with_and_without_a_placement_are_measured_in_either_order(
             # Placed elsewhere: no row with the placement, so nothing measured,
             assert await graph_db._sub_graph_sizes([elsewhere]) == {}
             # unless the lookup asks for the owner alone.
-            assert list(
-                await graph_db._sub_graph_sizes([elsewhere], placed=False)
-            ) == [elsewhere]
+            assert list(await graph_db._sub_graph_sizes([elsewhere], placed=False)) == [
+                elsewhere
+            ]
 
 
 @pytest.mark.asyncio(loop_scope="session")
