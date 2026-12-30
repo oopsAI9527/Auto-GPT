@@ -154,6 +154,7 @@ KEEPS_WHAT_IS_THE_TEAMS = frozenset(
         "gusto",
         "housecall_pro",
         "hubspot",
+        "instagram",
         "jobber",
         "linear",
         "medium",
